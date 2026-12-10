@@ -1,0 +1,7 @@
+{
+  "name": "Chronicle",
+  "id": "app.chronicle",
+  "appearance": "system",
+  "rust": ".",
+  "root": "App"
+}

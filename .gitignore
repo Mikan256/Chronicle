@@ -12,7 +12,3 @@ node_modules/
 /target
 /.antigravitycli
 chronicle.keystore
-
-# Generated files
-Chronicle.ico
-icon.rc

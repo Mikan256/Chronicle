@@ -1,9 +1,6 @@
-[patch.crates-io]
-tao = { path = "patches/tao-0.30.8" }
-
 [package]
 name = "chronicle"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "小説執筆支援アプリケーション"
 authors = ["Chronicle"]
@@ -13,66 +10,24 @@ repository = "https://github.com/mikan/chronicle"
 categories = ["text-processing", "writing"]
 
 [dependencies]
-dioxus = { version = "0.6", features = ["desktop", "mobile", "document"] }
-dioxus-desktop = "0.6"
-image = "0.25"
+nsh-core = "0.9.0"
+nsh-base = { version = "0.9.0", default-features = false }
 pulldown-cmark = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
-futures = "0.3"
-tokio = { version = "1", features = ["time"] }
 zip = "2"
 
-dioxus-mobile = "0.6"
-
-[target.'cfg(all(not(target_os = "android"), not(target_os = "linux")))'.dependencies]
-rfd = { version = "0.14", default-features = false, features = ["tokio"] }
-
 [target.'cfg(target_os = "linux")'.dependencies]
-rfd = { version = "0.14", default-features = false, features = ["xdg-portal", "tokio"] }
+nsh-platform-linux = { version = "0.9.0", optional = true }
 
-[target.'cfg(windows)'.build-dependencies]
-embed-resource = "2"
-
-[target.'cfg(target_os = "android")'.dependencies]
-jni = "0.21"
-ndk-context = "0.1"
-base64 = "0.22"
-
-
-[package.metadata.deb]
-maintainer = "Chronicle"
-depends = "libgtk-3-0, libwebkit2gtk-4.1-0, libjavascriptcoregtk-4.1-0, libcairo2, libpango-1.0-0, libgdk-pixbuf-2.0-0, libglib2.0-0"
-extended-description = """小説執筆支援アプリケーション
-
-小説家のための執筆環境を提供するデスクトップアプリケーションです。"""
-priority = "optional"
-section = "text"
-assets = [
-    ["target/release/chronicle", "usr/bin/", "755"],
-    ["Chronicle.png", "usr/share/icons/hicolor/64x64/apps/chronicle.png", "644"],
-    ["Chronicle.svg", "usr/share/icons/hicolor/scalable/apps/chronicle.svg", "644"],
-]
-
-[package.metadata.generate-rpm]
-assets = [
-    { source = "target/release/chronicle", dest = "/usr/bin/chronicle", mode = "755" },
-    { source = "Chronicle.png", dest = "/usr/share/icons/hicolor/64x64/apps/chronicle.png", mode = "644" },
-    { source = "Chronicle.svg", dest = "/usr/share/icons/hicolor/scalable/apps/chronicle.svg", mode = "644" },
-]
-
-[package.metadata.wix]
-upgrade-guid = "C39B8E5A-1E2F-4A7B-9D6C-8F3A2E5B1D4C"
-path-guid = "B8D4A3E1-9F2C-4D6E-8A7B-1C3D2E5F9A0B"
+[dev-dependencies]
+nsh-engine = { version = "0.9.0", default-features = false }
+nsh-testing = { version = "0.9.0", default-features = false }
+tempfile = "3"
 
 [features]
-# Enable default desktop build
-default = ["desktop"]
+default = []
 
-# Desktop support (uses dioxus-desktop)
-desktop = []
-
-# Mobile support (adds dioxus-mobile)
-mobile = []
-
+# Native desktop window (Linux only for now; requires GTK4/webkit).
+desktop = ["dep:nsh-platform-linux"]

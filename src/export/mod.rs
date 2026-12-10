@@ -547,4 +547,169 @@ pub fn export_platform_zip(
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::project::{MaterialCategory, Project};
+
+    const TALE_BODY: &str = "これは{漢字|かんじ}の本文です。\n";
+
+    /// Creates a project under `root` with one chapter, one tale and one material,
+    /// returning the in-memory model after the files are on disk.
+    fn build_project(root: &Path) -> Project {
+        let mut project = crate::fs::project::create_project("テスト小説", root).unwrap();
+        let chapter = project.add_chapter("第一章");
+        crate::fs::chapter::create_chapter_dir(&project, &chapter.dir_name).unwrap();
+        let tale = project.add_tale(&chapter.dir_name, "第一話").unwrap();
+        crate::fs::chapter::save_tale(&project, &chapter.dir_name, &tale.file_name, TALE_BODY)
+            .unwrap();
+        let material = project.add_material("メモ", MaterialCategory::World);
+        crate::fs::material::save_material(&project, &material.file_name, "設定メモ\n").unwrap();
+        crate::fs::project::save_project(&project).unwrap();
+        project
+    }
+
+    fn read_entry(zip_path: &Path, name: &str) -> String {
+        let file = fs::File::open(zip_path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut entry = archive.by_name(name).unwrap();
+        let mut content = String::new();
+        entry.read_to_string(&mut content).unwrap();
+        content
+    }
+
+    fn entry_names(zip_path: &Path) -> Vec<String> {
+        let file = fs::File::open(zip_path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn export_project_zip_contains_manifest_and_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = build_project(tmp.path());
+        let zip_path = tmp.path().join("project.zip");
+
+        export_project_zip(&project, &zip_path).unwrap();
+
+        let names = entry_names(&zip_path);
+        assert!(names.iter().any(|n| n == "chronicle.json"), "names: {names:?}");
+        assert!(
+            names.iter().any(|n| n == "chapters/01-第一章/01-第一話.md"),
+            "names: {names:?}"
+        );
+        assert!(names.iter().any(|n| n == "materials/メモ.md"), "names: {names:?}");
+
+        assert_eq!(
+            read_entry(&zip_path, "chapters/01-第一章/01-第一話.md"),
+            TALE_BODY
+        );
+        assert_eq!(read_entry(&zip_path, "materials/メモ.md"), "設定メモ\n");
+
+        let manifest: Project =
+            serde_json::from_str(&read_entry(&zip_path, "chronicle.json")).unwrap();
+        assert_eq!(manifest.name, "テスト小説");
+        assert_eq!(manifest.chapters[0].dir_name, "01-第一章");
+    }
+
+    #[test]
+    fn export_site_zip_builds_index_and_tale_pages() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = build_project(tmp.path());
+        let zip_path = tmp.path().join("site.zip");
+
+        export_site_zip(&project, &zip_path).unwrap();
+
+        let names = entry_names(&zip_path);
+        assert!(names.iter().any(|n| n == "index.html"), "names: {names:?}");
+        let tale_page = "01-第一章-01-第一話.html";
+        assert!(names.iter().any(|n| n == tale_page), "names: {names:?}");
+
+        let index = read_entry(&zip_path, "index.html");
+        assert!(index.contains("テスト小説"));
+        assert!(index.contains("第一章"));
+        assert!(index.contains("第一話"));
+        assert!(index.contains(tale_page));
+
+        let page = read_entry(&zip_path, tale_page);
+        assert!(page.contains("<title>第一話 — テスト小説</title>"));
+        assert!(page.contains("<h1>第一話</h1>"));
+        assert!(page.contains("本文です"));
+        assert!(page.contains("目次に戻る"));
+    }
+
+    #[test]
+    fn export_manuscript_zip_writes_txt_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = build_project(tmp.path());
+        let zip_path = tmp.path().join("manuscript_txt.zip");
+
+        export_manuscript_zip(&project, ExportFormat::ManuscriptZipTxt, &zip_path).unwrap();
+
+        let content = read_entry(&zip_path, "01-第一章/01-第一話.txt");
+        assert_eq!(content, TALE_BODY);
+    }
+
+    #[test]
+    fn export_manuscript_zip_writes_html_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = build_project(tmp.path());
+        let zip_path = tmp.path().join("manuscript_html.zip");
+
+        export_manuscript_zip(&project, ExportFormat::ManuscriptZipHtml, &zip_path).unwrap();
+
+        let content = read_entry(&zip_path, "01-第一章/01-第一話.html");
+        assert!(content.starts_with("<!DOCTYPE html>"));
+        assert!(content.contains("<h1>第一話</h1>"));
+        assert!(content.contains("本文です"));
+    }
+
+    #[test]
+    fn export_platform_zip_converts_ruby_per_platform() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = build_project(tmp.path());
+
+        let narou_path = tmp.path().join("narou.zip");
+        export_platform_zip(&project, "narou", &narou_path).unwrap();
+        let narou = read_entry(&narou_path, "01-第一章/01-第一話.txt");
+        assert!(narou.contains("これは｜漢字《かんじ》の本文です。"), "narou: {narou}");
+
+        let kakuyomu_path = tmp.path().join("kakuyomu.zip");
+        export_platform_zip(&project, "kakuyomu", &kakuyomu_path).unwrap();
+        let kakuyomu = read_entry(&kakuyomu_path, "01-第一章/01-第一話.txt");
+        assert!(
+            kakuyomu.contains("これは漢字《かんじ》の本文です。"),
+            "kakuyomu: {kakuyomu}"
+        );
+        assert!(!kakuyomu.contains('｜') && !kakuyomu.contains('|'), "kakuyomu: {kakuyomu}");
+
+        let hameln_path = tmp.path().join("hameln.zip");
+        export_platform_zip(&project, "hameln", &hameln_path).unwrap();
+        let hameln = read_entry(&hameln_path, "01-第一章/01-第一話.txt");
+        assert!(hameln.contains("これは|漢字《かんじ》の本文です。"), "hameln: {hameln}");
+    }
+
+    #[test]
+    fn to_platform_text_handles_plain_braces_and_unknown_platform() {
+        assert_eq!(to_platform_text("そのまま", "narou"), "そのまま");
+        assert_eq!(to_platform_text("{字|じ}", "unknown"), "字《じ》");
+        // A brace pair without a pipe is left untouched.
+        assert_eq!(to_platform_text("{そのまま}", "narou"), "{そのまま}");
+        // An unterminated brace is preserved.
+        assert_eq!(to_platform_text("前{途中", "narou"), "前{途中");
+    }
+
+    #[test]
+    fn strip_markdown_links_keeps_link_text() {
+        assert_eq!(
+            strip_markdown_links("詳しくは[こちら](https://example.com)を参照。"),
+            "詳しくはこちらを参照。"
+        );
+        assert_eq!(strip_markdown_links("[リンク]"), "[リンク]");
+    }
+}
+
+
 

@@ -351,3 +351,339 @@ impl Default for ProjectSettings {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project() -> Project {
+        Project::new("テスト", PathBuf::from("/virtual/project"))
+    }
+
+    // ── Project::new / sanitize_name ──
+
+    #[test]
+    fn new_project_has_empty_collections_and_default_settings() {
+        let p = project();
+        assert_eq!(p.name, "テスト");
+        assert_eq!(p.root_dir, PathBuf::from("/virtual/project"));
+        assert!(p.chapters.is_empty());
+        assert!(p.materials.is_empty());
+        assert_eq!(p.settings.daily_goal, 1000);
+        assert_eq!(p.settings.writing_mode, WritingMode::Horizontal);
+        assert_eq!(p.daily_stats.start_count, 0);
+        assert_eq!(p.daily_stats.last_date, "");
+    }
+
+    #[test]
+    fn sanitize_keeps_japanese_and_ascii_alnum() {
+        assert_eq!(Project::sanitize_name("あいうえお", 10), "あいうえお");
+        assert_eq!(Project::sanitize_name("Novel2026", 50), "Novel2026");
+        assert_eq!(Project::sanitize_name("小説Chronicle2", 50), "小説Chronicle2");
+    }
+
+    #[test]
+    fn sanitize_keeps_space_hyphen_underscore() {
+        assert_eq!(
+            Project::sanitize_name("Novel 2026_test-01", 50),
+            "Novel 2026_test-01"
+        );
+    }
+
+    #[test]
+    fn sanitize_removes_symbols() {
+        assert_eq!(Project::sanitize_name("a!b#c$d%e", 50), "abcde");
+        assert_eq!(Project::sanitize_name("『小説』（改訂）", 50), "小説改訂");
+    }
+
+    #[test]
+    fn sanitize_truncates_to_max_chars() {
+        assert_eq!(Project::sanitize_name("あいうえおかきくけこ", 5), "あいうえお");
+    }
+
+    #[test]
+    fn sanitize_truncates_before_filtering() {
+        // take(max) is applied first, so symbols inside the max window consume slots.
+        assert_eq!(Project::sanitize_name("!!!abcdef", 6), "abc");
+    }
+
+    #[test]
+    fn sanitize_trims_surrounding_spaces() {
+        assert_eq!(Project::sanitize_name("  テスト  ", 50), "テスト");
+    }
+
+    #[test]
+    fn sanitize_can_return_empty() {
+        assert_eq!(Project::sanitize_name("", 50), "");
+        assert_eq!(Project::sanitize_name("!!!", 50), "");
+        assert_eq!(Project::sanitize_name("   ", 50), "");
+    }
+
+    // ── Chapters ──
+
+    #[test]
+    fn add_chapter_builds_numbered_dir_name() {
+        let mut p = project();
+        let c = p.add_chapter("第一章");
+        assert_eq!(c.title, "第一章");
+        assert_eq!(c.dir_name, "01-第一章");
+        assert_eq!(c.order, 0);
+        assert!(c.tales.is_empty());
+        assert_eq!(p.chapters.len(), 1);
+
+        let c2 = p.add_chapter("第二章");
+        assert_eq!(c2.dir_name, "02-第二章");
+        assert_eq!(c2.order, 1);
+    }
+
+    #[test]
+    fn add_chapter_empty_title_becomes_mutdai() {
+        let mut p = project();
+        assert_eq!(p.add_chapter("").dir_name, "01-無題");
+        assert_eq!(p.add_chapter("!!!").dir_name, "02-無題");
+    }
+
+    #[test]
+    fn add_chapter_replaces_spaces_with_hyphens() {
+        let mut p = project();
+        assert_eq!(p.add_chapter("第一 章").dir_name, "01-第一-章");
+    }
+
+    #[test]
+    fn add_chapter_truncates_title_to_20_chars() {
+        let mut p = project();
+        let c = p.add_chapter(&"あ".repeat(25));
+        assert_eq!(c.dir_name, format!("01-{}", "あ".repeat(20)));
+        // Full title is preserved in the entry even though the dir is truncated.
+        assert_eq!(c.title, "あ".repeat(25));
+    }
+
+    #[test]
+    fn rename_chapter_updates_title_and_dir_name() {
+        let mut p = project();
+        let c1 = p.add_chapter("第一章");
+        let c2 = p.add_chapter("第二章");
+
+        let new_dir = p.rename_chapter(&c2.dir_name, "序章").unwrap();
+        assert_eq!(new_dir, "02-序章");
+        assert_eq!(p.chapters[1].dir_name, "02-序章");
+        assert_eq!(p.chapters[1].title, "序章");
+        // The other chapter is untouched.
+        assert_eq!(p.chapters[0].dir_name, c1.dir_name);
+
+        assert!(p.rename_chapter("存在しない", "何か").is_none());
+    }
+
+    #[test]
+    fn remove_chapter_reorders_remaining_entries() {
+        let mut p = project();
+        let a = p.add_chapter("A");
+        let b = p.add_chapter("B");
+        let c = p.add_chapter("C");
+
+        p.remove_chapter(&b.dir_name);
+        assert_eq!(p.chapters.len(), 2);
+        assert_eq!(p.chapters[0].dir_name, a.dir_name);
+        assert_eq!(p.chapters[1].dir_name, c.dir_name);
+        assert_eq!(p.chapters[0].order, 0);
+        assert_eq!(p.chapters[1].order, 1);
+        // Current behavior: model orders are renumbered, directory names are kept as-is.
+        assert_eq!(p.chapters[1].dir_name, "03-C");
+
+        // Removing an unknown dir is a no-op.
+        p.remove_chapter("存在しない");
+        assert_eq!(p.chapters.len(), 2);
+    }
+
+    // ── Tales ──
+
+    #[test]
+    fn add_tale_builds_sequential_file_names() {
+        let mut p = project();
+        let ch = p.add_chapter("第一章");
+        let t1 = p.add_tale(&ch.dir_name, "第一話").unwrap();
+        let t2 = p.add_tale(&ch.dir_name, "第二話").unwrap();
+
+        assert_eq!(t1.title, "第一話");
+        assert_eq!(t1.file_name, "01-第一話.md");
+        assert_eq!(t1.order, 0);
+        assert_eq!(t2.file_name, "02-第二話.md");
+        assert_eq!(t2.order, 1);
+        assert_eq!(p.chapters[0].tales.len(), 2);
+    }
+
+    #[test]
+    fn add_tale_empty_title_becomes_mutdai() {
+        let mut p = project();
+        let ch = p.add_chapter("第一章");
+        assert_eq!(p.add_tale(&ch.dir_name, "").unwrap().file_name, "01-無題.md");
+    }
+
+    #[test]
+    fn add_tale_replaces_spaces_with_hyphens() {
+        let mut p = project();
+        let ch = p.add_chapter("第一章");
+        assert_eq!(p.add_tale(&ch.dir_name, "第一 話").unwrap().file_name, "01-第一-話.md");
+    }
+
+    #[test]
+    fn add_tale_unknown_chapter_returns_none() {
+        let mut p = project();
+        assert!(p.add_tale("存在しない", "第一話").is_none());
+    }
+
+    #[test]
+    fn rename_tale_returns_old_and_new_file_names() {
+        let mut p = project();
+        let ch = p.add_chapter("第一章");
+        let t = p.add_tale(&ch.dir_name, "第一話").unwrap();
+
+        let (old, new) = p.rename_tale(&ch.dir_name, &t.file_name, "序話").unwrap();
+        assert_eq!(old, "01-第一話.md");
+        assert_eq!(new, "01-序話.md");
+        assert_eq!(p.chapters[0].tales[0].file_name, "01-序話.md");
+        assert_eq!(p.chapters[0].tales[0].title, "序話");
+
+        assert!(p.rename_tale("存在しない", "01-序話.md", "x").is_none());
+        assert!(p.rename_tale(&ch.dir_name, "存在しない.md", "x").is_none());
+    }
+
+    #[test]
+    fn remove_tale_reorders_remaining_entries() {
+        let mut p = project();
+        let ch = p.add_chapter("第一章");
+        p.add_tale(&ch.dir_name, "第一話");
+        let second = p.add_tale(&ch.dir_name, "第二話").unwrap();
+        p.add_tale(&ch.dir_name, "第三話");
+
+        p.remove_tale(&ch.dir_name, &second.file_name);
+        let tales = &p.chapters[0].tales;
+        assert_eq!(tales.len(), 2);
+        assert_eq!(tales[0].file_name, "01-第一話.md");
+        assert_eq!(tales[1].file_name, "03-第三話.md");
+        assert_eq!(tales[0].order, 0);
+        assert_eq!(tales[1].order, 1);
+    }
+
+    // ── Materials ──
+
+    #[test]
+    fn add_material_makes_file_names_unique() {
+        let mut p = project();
+        let m1 = p.add_material("メモ", MaterialCategory::World);
+        let m2 = p.add_material("メモ", MaterialCategory::World);
+        let m3 = p.add_material("メモ", MaterialCategory::World);
+
+        assert_eq!(m1.file_name, "メモ.md");
+        assert_eq!(m1.order, 0);
+        assert_eq!(m1.category, MaterialCategory::World);
+        assert_eq!(m2.file_name, "メモ-1.md");
+        assert_eq!(m2.order, 1);
+        assert_eq!(m3.file_name, "メモ-2.md");
+        assert_eq!(m3.order, 2);
+    }
+
+    #[test]
+    fn add_material_empty_title_becomes_mutdai_and_stays_unique() {
+        let mut p = project();
+        assert_eq!(p.add_material("", MaterialCategory::Other("その他".into())).file_name, "無題.md");
+        assert_eq!(p.add_material("!!!", MaterialCategory::World).file_name, "無題-1.md");
+    }
+
+    #[test]
+    fn rename_material_updates_title_and_file_name() {
+        let mut p = project();
+        let m = p.add_material("メモ", MaterialCategory::Glossary);
+
+        let (old, new) = p.rename_material(&m.file_name, "用語").unwrap();
+        assert_eq!(old, "メモ.md");
+        assert_eq!(new, "用語.md");
+        assert_eq!(p.materials[0].file_name, "用語.md");
+        assert_eq!(p.materials[0].title, "用語");
+
+        assert!(p.rename_material("存在しない.md", "x").is_none());
+    }
+
+    #[test]
+    fn remove_material_reorders_remaining_entries() {
+        let mut p = project();
+        p.add_material("A", MaterialCategory::Character);
+        let b = p.add_material("B", MaterialCategory::Character);
+        p.add_material("C", MaterialCategory::Character);
+
+        p.remove_material(&b.file_name);
+        assert_eq!(p.materials.len(), 2);
+        assert_eq!(p.materials[0].file_name, "A.md");
+        assert_eq!(p.materials[1].file_name, "C.md");
+        assert_eq!(p.materials[0].order, 0);
+        assert_eq!(p.materials[1].order, 1);
+    }
+
+    // ── Paths ──
+
+    #[test]
+    fn paths_are_relative_to_root_dir() {
+        let p = Project::new("n", PathBuf::from("/virtual/root"));
+        assert_eq!(
+            p.tale_path("01-章", "01-話.md"),
+            PathBuf::from("/virtual/root/chapters/01-章/01-話.md")
+        );
+        assert_eq!(
+            p.material_path("メモ.md"),
+            PathBuf::from("/virtual/root/materials/メモ.md")
+        );
+        assert_eq!(p.project_file_path(), PathBuf::from("/virtual/root/chronicle.json"));
+    }
+
+    // ── DocRef / settings ──
+
+    #[test]
+    fn docref_short_label_returns_title() {
+        let tale = DocRef::Tale {
+            chapter_dir: "01-章".into(),
+            tale_file: "01-話.md".into(),
+            chapter_title: "章".into(),
+            tale_title: "話".into(),
+        };
+        assert_eq!(tale.short_label(), "話");
+
+        let material = DocRef::Material {
+            file_name: "メモ.md".into(),
+            title: "メモ".into(),
+        };
+        assert_eq!(material.short_label(), "メモ");
+    }
+
+    #[test]
+    fn project_settings_default_values() {
+        let s = ProjectSettings::default();
+        assert_eq!(s.writing_mode, WritingMode::Horizontal);
+        assert_eq!(s.author, "");
+        assert_eq!(s.description, "");
+        assert_eq!(s.daily_goal, 1000);
+        assert_eq!(s.preview_position, PanelPosition::Right);
+        assert_eq!(s.sidebar_position, SidebarPosition::Left);
+        assert!(s.indent_paragraphs);
+    }
+
+    #[test]
+    fn global_settings_default_values() {
+        let s = GlobalSettings::default();
+        assert!(!s.theme_dark);
+        assert_eq!(s.font_size, 16);
+        assert!(s.auto_save);
+        assert_eq!(s.font_family, "Noto Sans JP");
+        assert_eq!(s.line_height, 2.0);
+        assert_eq!(s.max_width, 800);
+        assert!(s.last_project_path.is_none());
+    }
+
+    #[test]
+    fn material_category_labels() {
+        assert_eq!(MaterialCategory::Character.label(), "キャラクター");
+        assert_eq!(MaterialCategory::World.label(), "世界観");
+        assert_eq!(MaterialCategory::Glossary.label(), "用語集");
+        assert_eq!(MaterialCategory::Timeline.label(), "年表");
+        assert_eq!(MaterialCategory::Other("独自".into()).label(), "独自");
+    }
+}

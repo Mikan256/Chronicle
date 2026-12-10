@@ -1,101 +1,149 @@
 # Chronicle — 小説執筆支援アプリケーション
 
-**Chronicle** は、小説家のためのデスクトップ / Android 対応執筆環境です。
-Markdown エディタとライブプレビュー、プロジェクト管理、各種出力機能を備えています。
+**Chronicle** は、小説家のためのデスクトップ執筆環境です。Native Shell (nsh) 上のネイティブ Rust アプリとして動作し、プロジェクト管理、Markdown エディタ、ライブプレビュー、ZIP バックアップを備えています。
 
 ---
 
 ## 機能
 
-### エディタ
-- **Markdown 記法** — 書式ツールバー（太字、斜体、見出し、引用、箇条書き、番号リスト、リンク、区切り線）とショートカット（Ctrl+B / Ctrl+I）で即時挿入
-- **ルビ** — `{漢字|かんじ}` 記法でルビ付きテキストを記述可能
-- **ライブプレビュー** — 右ペインまたは下ペインに即時反映。縦書き / 横書き切替対応
-- **集中モード** — サイドバー・プレビューを隠してエディタに没頭
-- **パネルカスタマイズ** — サイドバー・エディタ・プレビューの表示/非表示とドラッグリサイズ
-- **フォント設定** — フォント種類、サイズ、行間、最大幅をアプリ全体で設定可能
-- **段落字下げ** — 段落先頭の字下げをオン/オフ
+### 実装済み
 
-### プロジェクト管理
-- **章・話ツリー** — 作品ごとにプロジェクトを作成し、章・話をツリー構造で管理
-- **設定資料** — キャラクター、世界観、用語集、年表などのカテゴリ別に資料を保存・編集
-- **タブ編集** — 複数の話や資料をタブで切り替え
+- **プロジェクト管理** — 新規プロジェクトの作成と既存プロジェクトの再オープン
+- **章・話・設定資料** — 作品ごとに章・話をツリー管理し、キャラクターや世界観などの資料も保存
+- **タブ編集** — 複数の話・資料をタブで切り替え
+- **Markdown エディタ** — 本文を Markdown で執筆
+- **ライブプレビュー** — 編集内容をプレビューペインに即時反映
+- **文字数カウント** — 現在の文字数を表示
+- **保存** — Ctrl+S による手動保存と、3 秒無入力後の自動保存
+- **ZIP バックアップ** — プロジェクト全体を ZIP として書き出し
 
-### 執筆支援
-- **自動保存** — 3秒無入力後に自動保存。手動保存（Ctrl+S）も可能
-- **文字数カウント** — リアルタイムカウント、今日の執筆進捗バー、読了時間目安
-- **1日目標** — 目標文字数を設定し進捗をパーセント表示
-- **ダークモード** — ワンタッチで切替
+### コアロジックのみ実装済み(UI は今後)
 
-### エクスポート
+以下はモデル・ロジックとテストを保持していますが、現行 UI からはまだ操作できません。
 
-| 形式 | 説明 |
-|------|------|
-| プロジェクトバックアップ (ZIP) | 全ファイルを圧縮 |
-| サイト出力 (ZIP) | HTML サイト形式。目次付き、モバイル対応 |
-| 原稿分割 (ZIP) | 章フォルダごとに .txt または .html で出力 |
-| 投稿サイト用 (ZIP) | ルビ記法を各サイト書式に変換 |
-
-#### 対応投稿サイトとルビ記法変換
-
-| サイト | 変換後ルビ記法 |
-|--------|---------------|
-| 小説家になろう | `｜漢字《かんじ》` |
-| カクヨム | `漢字《かんじ》` |
-| ハーメルン | `\|漢字《かんじ》` |
+- ルビ挿入ボタン
+- 縦書き表示
+- 集中モード
+- 詳細設定ダイアログ
+- サイト出力 / 原稿分割 / 投稿サイト出力の UI
 
 ## 技術スタック
 
 | 層 | 技術 |
 |---|------|
 | 言語 | Rust (edition 2024) |
-| UI フレームワーク | Dioxus 0.6 (Desktop / Mobile) |
+| UI フレームワーク | Native Shell (nsh) 0.9 |
 | Markdown 処理 | 自作パーサ + pulldown-cmark |
-| ファイルダイアログ | rfd (Rust File Dialog) |
-| WebView | wry / WebKitGTK |
 | ストレージ | JSON (プロジェクト設定) + Markdown (本文) |
-| パッケージング | .deb / .rpm / AppImage / .wix / .apk |
+| エクスポート | ZIP (`zip` crate) |
+| ネイティブバックエンド | `nsh-platform-linux` (GTK4、`desktop` feature) |
 
 ## セットアップ
 
-### ビルドと実行
+### テスト(ヘッドレス)
+
+デフォルト features は空のため、GTK をインストールしなくてもテストが実行できます。
 
 ```bash
-# デスクトップ（Linux / Windows）
-cargo run --release
-
-# Android（要 dioxus-cli + Android SDK）
-rustup target add aarch64-linux-android
-cargo install dioxus-cli
-dx build --platform android --release
+cargo test --all-targets
 ```
 
-### Linux 依存パッケージ
+### Linux デスクトップとして実行
+
+GTK4 4.14 以降が必要です。
 
 ```bash
-sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
-  libcairo2-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libglib2.0-dev librsvg2-dev
+cargo run --features desktop
 ```
+
+#### Linux の必要パッケージ
+
+Ubuntu 24.04 以降を想定しています(nsh の Linux ランタイムは glibc 2.39 / GTK 4.14+ が必要)。
+
+```bash
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libglib2.0-dev \
+  pkg-config clang
+```
+
+### nsh CLI 経由で実行・パッケージ
+
+[nsh](https://nsh.dev) をインストールすると、`nsh.json` の設定に従って実行・パッケージできます。
+
+```bash
+# インストール(macOS / Linux)
+curl -fsSL https://nsh.dev/install.sh | sh
+
+# 開発実行
+nsh run
+
+# 配布用パッケージ
+nsh package
+```
+
+インストール方法の詳細は <https://nsh.dev> を参照してください。
 
 ## 使い方
 
-1. **「新規」** でプロジェクトを作成（作品名・作者名を入力）
-2. サイドバーの **「+ 章を追加」** で章、**「+ 話を追加」** で話を追加
-3. エディタに執筆し、書式ツールバーで装飾
-4. **「保存」** または Ctrl+S で手動保存（3秒無入力で自動保存）
-5. **「出力」** から ZIP で書き出し
-6. 章名・話名・資料名は **✎** ボタンまたはダブルクリックで変更
+1. **「新規」** でプロジェクトを作成(作品名・作者名を入力)
+2. サイドバーで章・話を追加
+3. エディタに本文を執筆し、プレビューで確認
+4. **Ctrl+S** で手動保存(3 秒無入力で自動保存)
+5. ZIP バックアップとして書き出し
 
 ### ショートカット
 
 | キー | 機能 |
 |------|------|
 | Ctrl+S | 保存 |
-| Ctrl+B | 太字 |
-| Ctrl+I | 斜体 |
-| Escape | エディタからフォーカスを外す |
+
+## テスト
+
+```bash
+cargo test --all-targets
+```
+
+- **コア/モデル** — プロジェクト・章・話・資料のモデルと状態遷移
+- **FS** — プロジェクトの保存・読み込み・再オープン
+- **Markdown** — パーサとレンダラ
+- **エクスポート** — ZIP バックアップ
+- **UI ヘッドレス** — スモークテストとエディタフロー
+
+現在 90 件以上のテストがあります。テストは `EngineConfig::data_dir` で各テスト専用の一時ディレクトリを指定して実行され、互いのデータに干渉しません。
+
+`tests/` には次のテストがあります。
+
+| ファイル | 内容 |
+|---------|------|
+| `tests/editor.rs` | エディタ・モデルのフロー |
+| `tests/flows.rs` | UI フロー(プロジェクト作成・タブ・保存など) |
+| `tests/smoke.rs` | UI のヘッドレススモークテスト |
+
+コアロジックの単体テストは `src/` 内の `#[cfg(test)]` モジュールにあります。
 
 ## プロジェクト構成
+
+```
+.
+├── nsh.json                 # nsh アプリ設定 (root = "App")
+├── Cargo.toml
+├── build.rs                 # GIT_TAG から CHRONICLE_VERSION / CHRONICLE_BUILD_TAG を設定
+├── src/
+│   ├── lib.rs               # #[component] App
+│   ├── main.rs              # `desktop` feature 時の nsh-platform-linux ランチャー
+│   ├── state.rs             # アプリ状態
+│   ├── ui/                  # 画面コンポーネント
+│   ├── model/               # プロジェクト・章・話・資料モデル
+│   ├── fs/                  # 保存・読み込み
+│   ├── markdown/            # パーサ・レンダラ
+│   └── export/              # ZIP エクスポート
+├── tests/
+│   ├── editor.rs
+│   └── smoke.rs
+├── Chronicle.png            # アプリアイコン
+└── Chronicle.svg
+```
+
+### プロジェクトデータの構成
 
 ```
 my-novel/
@@ -113,13 +161,16 @@ my-novel/
 
 ## CI / リリース
 
-タグ `v*` をプッシュすると GitHub Actions が自動ビルドし、Release にアップロードします。
+`.github/workflows/release.yml` が以下を実行します。
 
-| プラットフォーム | 成果物 |
-|----------------|--------|
-| Linux | `.deb` / `.rpm` / `.tar.gz` / `.AppImage` |
-| Windows | `.zip`（ポータブル） |
-| Android | `.apk` |
+| トリガー | 内容 |
+|---------|------|
+| main への push / Pull Request | `cargo test --all-targets`(GTK 不要) |
+| `v*` タグの push | Linux x86_64 向け `chronicle-<version>-x86_64-linux.tar.gz` をビルドし、GitHub Release に添付 |
+
+Linux リリースビルドでは GTK4 / WebKitGTK 6.0 の開発パッケージを導入し、`cargo build --release --features desktop` を実行します。アーカイブには `chronicle` バイナリ、`Chronicle.png`、`Chronicle.svg`、`README.md` が含まれます。
+
+macOS / Windows / Android は自動リリースの対象外です。各プラットフォームの環境で nsh CLI の `nsh run` / `nsh package` を使用してください(未検証の CI ジョブは残していません)。
 
 ## ライセンス
 
