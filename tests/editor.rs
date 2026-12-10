@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use nsh_core::time::Clock;
+use nsh_core::{Points, Size};
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 
@@ -11,6 +12,8 @@ use nsh_testing::Headless;
 fn start(data_dir: &Path) -> Headless {
     let mut config = EngineConfig::new(Root::of::<chronicle::App>());
     config.data_dir = Some(data_dir.to_path_buf());
+    // Desktop window; the app lays out a sidebar, editor and status bar.
+    config.viewport = Size::new(Points(1200.0), Points(800.0));
     Headless::start(config).unwrap()
 }
 
@@ -18,6 +21,8 @@ fn start(data_dir: &Path) -> Headless {
 fn start_manual(data_dir: &Path) -> Headless {
     let mut config = EngineConfig::new(Root::of::<chronicle::App>());
     config.data_dir = Some(data_dir.to_path_buf());
+    // Desktop window; the app lays out a sidebar, editor and status bar.
+    config.viewport = Size::new(Points(1200.0), Points(800.0));
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
     Headless::start(config).unwrap()
 }

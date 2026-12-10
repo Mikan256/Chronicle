@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use nsh_core::time::Clock;
+use nsh_core::{Points, Size};
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 
@@ -19,6 +20,8 @@ const CHAPTER_DIR: &str = "01-第一章";
 fn start(data_dir: &Path) -> Headless {
     let mut config = EngineConfig::new(Root::of::<chronicle::App>());
     config.data_dir = Some(data_dir.to_path_buf());
+    // Desktop window; the app lays out a sidebar, editor and status bar.
+    config.viewport = Size::new(Points(1200.0), Points(800.0));
     Headless::start(config).unwrap()
 }
 
@@ -26,6 +29,8 @@ fn start(data_dir: &Path) -> Headless {
 fn start_manual(data_dir: &Path) -> Headless {
     let mut config = EngineConfig::new(Root::of::<chronicle::App>());
     config.data_dir = Some(data_dir.to_path_buf());
+    // Desktop window; the app lays out a sidebar, editor and status bar.
+    config.viewport = Size::new(Points(1200.0), Points(800.0));
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
     Headless::start(config).unwrap()
 }
@@ -72,7 +77,7 @@ fn creating_a_project_writes_the_expected_layout() {
     // The sidebar shows the project name and the empty-editor hint.
     app.wait_for("text:フロー作品").unwrap();
     assert!(app.screen().shows("フロー作品"));
-    assert!(app.screen().shows("話を選択してください"));
+    assert!(app.screen().shows("章・話を選択してください"));
 
     let root = project_dir(tmp.path());
     let manifest = root.join("chronicle.json");

@@ -254,6 +254,29 @@ pub struct GlobalSettings {
     pub max_width: u32,
     #[serde(default)]
     pub last_project_path: Option<String>,
+    /// Layout state, persisted so a restart restores the panel arrangement.
+    #[serde(default = "default_true")]
+    pub show_sidebar: bool,
+    #[serde(default = "default_true")]
+    pub show_editor: bool,
+    #[serde(default = "default_true")]
+    pub preview_visible: bool,
+    #[serde(default = "default_sidebar_width")]
+    pub sidebar_width: f32,
+    #[serde(default = "default_preview_size")]
+    pub preview_size: f32,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_sidebar_width() -> f32 {
+    240.0
+}
+
+fn default_preview_size() -> f32 {
+    360.0
 }
 
 impl Default for GlobalSettings {
@@ -266,6 +289,11 @@ impl Default for GlobalSettings {
             line_height: 2.0,
             max_width: 800,
             last_project_path: None,
+            show_sidebar: true,
+            show_editor: true,
+            preview_visible: true,
+            sidebar_width: default_sidebar_width(),
+            preview_size: default_preview_size(),
         }
     }
 }

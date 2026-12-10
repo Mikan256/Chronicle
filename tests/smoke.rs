@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use nsh_core::{Points, Size};
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 
@@ -10,6 +11,7 @@ use nsh_testing::Headless;
 fn start(data_dir: &std::path::Path) -> Headless {
     let mut config = EngineConfig::new(Root::of::<chronicle::App>());
     config.data_dir = Some(data_dir.to_path_buf());
+    config.viewport = Size::new(Points(1200.0), Points(800.0));
     Headless::start(config).unwrap()
 }
 
