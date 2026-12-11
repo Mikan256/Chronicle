@@ -132,7 +132,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [release-linux, release-macos, release-windows]
+    needs: [release-linux, release-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -151,3 +151,23 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+
+  # Attach the macOS build if a macOS runner becomes available; the release
+  # is already published by `publish`, so this never blocks Linux/Windows.
+  publish-macos:
+    name: Attach macOS artifact
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [publish, release-macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: chronicle-macos
+          path: dist
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
