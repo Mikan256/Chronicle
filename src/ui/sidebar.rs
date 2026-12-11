@@ -24,6 +24,7 @@ pub(crate) fn sidebar() -> impl IntoElement {
     view()
         .test_id("sidebar")
         .w_full()
+        .h_full()
         .flex_shrink_0()
         .flex_col()
         .border_r_1()
@@ -365,7 +366,8 @@ fn tales_list(chapter_dir: String) -> impl IntoElement {
                                 tale_title: title_for_doc.clone(),
                             });
                         })
-                        .w_full()
+                        .flex_1()
+                        .min_w(px(0.0))
                         .px_2()
                         .py_1()
                         .rounded(move || theme().radius)

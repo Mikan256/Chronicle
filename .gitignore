@@ -12,3 +12,6 @@ node_modules/
 /target
 /.antigravitycli
 chronicle.keystore
+
+# nsh CLI generated project cache
+.nsh/

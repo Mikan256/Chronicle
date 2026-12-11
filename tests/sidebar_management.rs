@@ -63,6 +63,24 @@ fn manifest(data_dir: &Path, name: &str) -> String {
 }
 
 #[test]
+fn sidebar_stretches_to_the_window_height() {
+    // The chapter/tale tree lives in a scroll area that only has a height
+    // when the sidebar itself fills the window; a content-sized sidebar
+    // leaves the list at 0px tall and hidden behind the main column.
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = start(tmp.path());
+    create_project(&mut app, PROJECT);
+
+    let sidebar = app
+        .screen()
+        .layout_nodes()
+        .into_iter()
+        .find(|node| node.test_id.as_deref() == Some("sidebar"))
+        .expect("sidebar laid out");
+    assert_eq!(sidebar.bounds.size.height.0, 1000.0, "sidebar height");
+}
+
+#[test]
 fn renames_chapter_tale_and_material_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let mut app = start(tmp.path());
