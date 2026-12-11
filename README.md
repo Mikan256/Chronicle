@@ -221,10 +221,10 @@ my-novel/
 | プラットフォーム | 成果物 |
 |---------|------|
 | Linux x86_64 | `chronicle-<version>-x86_64-linux.tar.gz` |
-| macOS aarch64 | `chronicle-<version>-aarch64-macos.tar.gz` |
+| macOS x86_64 | `chronicle-<version>-x86_64-macos.tar.gz` |
 | Windows x86_64 | `chronicle-<version>-x86_64-windows.zip` |
 
-3 つのビルドジョブ(`release-linux` / `release-macos` / `release-windows`)は artifact をアップロードするだけで Release を作成せず、`publish` ジョブがすべてをダウンロードして 1 つの Release に添付します。アーカイブには各プラットフォームのバイナリ(`chronicle` / `chronicle.exe`)、`Chronicle.png`、`Chronicle.svg`、`README.md` が含まれます。Linux ビルドでは GTK4 / WebKitGTK 6.0 の開発パッケージを導入します。
+`release-linux` / `release-windows` の artifact を `publish` ジョブがまとめて 1 つの Release に添付します。macOS は `macos-13` ランナーでビルドし、成功した場合は `publish-macos` が後から同じ Release に添付します。GitHub アカウントに macOS ランナーが割り当てられていない場合、macOS ジョブはキューに残りますが、Linux/Windows のリリースはブロックされません。アーカイブには各プラットフォームのバイナリ(`chronicle` / `chronicle.exe`)、`Chronicle.png`、`Chronicle.svg`、`README.md` が含まれます。Linux ビルドでは GTK4 / WebKitGTK 6.0 の開発パッケージを導入します。
 
 ### ビルド方法
 
@@ -234,7 +234,7 @@ my-novel/
 # Linux (GTK4 / WebKitGTK 6.0 の開発パッケージが必要)
 cargo build --release --features desktop
 
-# macOS aarch64 (Xcode Command Line Tools; nsh-platform-macos は AppKit を使用)
+# macOS x86_64 (Xcode Command Line Tools; nsh-platform-macos は AppKit を使用)
 cargo build --release --features desktop
 
 # Windows x86_64 (MSVC ツールチェーン; nsh-platform-windows は Win32/Direct2D を使用)
