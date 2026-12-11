@@ -67,10 +67,13 @@ jobs:
           if-no-files-found: error
 
   release-macos:
-    name: Release (macOS aarch64)
+    name: Release (macOS x86_64)
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
-    runs-on: macos-14
+    runs-on: macos-13
+    # GitHub-hosted macOS runners are not available to every account/plan;
+    # the Linux and Windows artifacts must still be published.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -84,7 +87,7 @@ jobs:
       - name: Package tarball
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          NAME="chronicle-${VERSION}-aarch64-macos"
+          NAME="chronicle-${VERSION}-x86_64-macos"
           mkdir -p "dist/${NAME}"
           cp target/release/chronicle "dist/${NAME}/"
           cp Chronicle.png Chronicle.svg README.md "dist/${NAME}/"
@@ -93,7 +96,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: chronicle-macos
-          path: chronicle-*-aarch64-macos.tar.gz
+          path: chronicle-*-x86_64-macos.tar.gz
           if-no-files-found: error
 
   release-windows:
