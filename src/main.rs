@@ -16,10 +16,45 @@ fn main() -> impl std::process::Termination {
     )
 }
 
+/// macOS: AppKit backend through `nsh-platform-macos`.
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+fn main() -> impl std::process::Termination {
+    use nsh_platform_macos::{AppOptions, AppSource, Root};
+
+    nsh_platform_macos::run_app(
+        AppSource::Rust(Root::of::<chronicle::App>()),
+        AppOptions {
+            app_id: "app.chronicle".to_owned(),
+            title: "Chronicle".to_owned(),
+            size: (1100, 760),
+            ..Default::default()
+        },
+    )
+}
+
+/// Windows: Win32/Direct2D backend through `nsh-platform-windows`.
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+fn main() -> impl std::process::Termination {
+    use nsh_platform_windows::{AppOptions, AppSource, Root};
+
+    nsh_platform_windows::run_app(
+        AppSource::Rust(Root::of::<chronicle::App>()),
+        AppOptions {
+            app_id: "app.chronicle".to_owned(),
+            title: "Chronicle".to_owned(),
+            size: (1100, 760),
+            ..Default::default()
+        },
+    )
+}
+
 /// Without the `desktop` feature the binary has no window backend.
-#[cfg(not(all(feature = "desktop", target_os = "linux")))]
+#[cfg(not(all(
+    feature = "desktop",
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+)))]
 fn main() {
     eprintln!(
-        "Chronicle is a Native Shell (nsh) app: run `nsh run`, or build with `--features desktop` on Linux."
+        "Chronicle is a Native Shell (nsh) app: run `nsh run`, or build with `--features desktop`."
     );
 }

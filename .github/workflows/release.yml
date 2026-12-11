@@ -31,8 +31,6 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -61,8 +59,92 @@ jobs:
           cp target/release/chronicle "dist/${NAME}/"
           cp Chronicle.png Chronicle.svg README.md "dist/${NAME}/"
           tar -C dist -czf "${NAME}.tar.gz" "${NAME}"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronicle-linux
+          path: chronicle-*-x86_64-linux.tar.gz
+          if-no-files-found: error
+
+  release-macos:
+    name: Release (macOS aarch64)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # AppKit/CoreText frameworks come with the macOS runner; no extra
+      # system packages are needed for nsh-platform-macos.
+      - name: Build release binary
+        env:
+          GIT_TAG: ${{ github.ref_name }}
+        run: cargo build --release --features desktop
+      - name: Package tarball
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          NAME="chronicle-${VERSION}-aarch64-macos"
+          mkdir -p "dist/${NAME}"
+          cp target/release/chronicle "dist/${NAME}/"
+          cp Chronicle.png Chronicle.svg README.md "dist/${NAME}/"
+          tar -C dist -czf "${NAME}.tar.gz" "${NAME}"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronicle-macos
+          path: chronicle-*-aarch64-macos.tar.gz
+          if-no-files-found: error
+
+  release-windows:
+    name: Release (Windows x86_64)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Win32/Direct2D/DirectWrite ship with the Windows runner.
+      - name: Build release binary
+        env:
+          GIT_TAG: ${{ github.ref_name }}
+        run: cargo build --release --features desktop
+      - name: Package zip
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $name = "chronicle-$version-x86_64-windows"
+          New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
+          Copy-Item target/release/chronicle.exe "dist/$name/"
+          Copy-Item Chronicle.png, Chronicle.svg, README.md "dist/$name/"
+          Compress-Archive -Path "dist/$name" -DestinationPath "$name.zip"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronicle-windows
+          path: chronicle-*-x86_64-windows.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release-linux, release-macos, release-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # One release for every platform: the build jobs only upload
+      # artifacts, so they never race to create or edit a release.
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: List artifacts
+        run: ls -lR dist
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: chronicle-*-x86_64-linux.tar.gz
+          files: dist/*
           generate_release_notes: true

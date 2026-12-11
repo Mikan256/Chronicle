@@ -1,6 +1,6 @@
 [package]
 name = "chronicle"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 description = "小説執筆支援アプリケーション"
 authors = ["Chronicle"]
@@ -21,6 +21,12 @@ zip = "2"
 [target.'cfg(target_os = "linux")'.dependencies]
 nsh-platform-linux = { version = "0.9.0", optional = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "0.9.0", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "0.9.0", optional = true }
+
 [dev-dependencies]
 nsh-engine = { version = "0.9.0", default-features = false }
 nsh-testing = { version = "0.9.0", default-features = false }
@@ -29,5 +35,11 @@ tempfile = "3"
 [features]
 default = []
 
-# Native desktop window (Linux only for now; requires GTK4/webkit).
-desktop = ["dep:nsh-platform-linux"]
+# Native desktop window on Linux (GTK4/WebKitGTK), macOS (AppKit) and
+# Windows (Win32/Direct2D). Only the dependency for the build host's target
+# is compiled; the others are inert feature entries.
+desktop = [
+    "dep:nsh-platform-linux",
+    "dep:nsh-platform-macos",
+    "dep:nsh-platform-windows",
+]

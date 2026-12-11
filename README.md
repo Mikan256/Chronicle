@@ -24,14 +24,16 @@
 - **Undo / Redo** — 旧版と同じ 800ms デバウンス・履歴 100 件
 - **エディタ設定** — フォント種類・サイズ(8–32)・行間(1.0–4.0)・最大幅(400–2000)・段落字下げ
 - **集中モード** — サイドバー・プレビュー・書式バーを隠す
-- **モバイルレイアウト** — 幅 700px 未満で「ファイル / 編集 / プレビュー」の 3 画面 + 下部ナビ
+- **IME 対応** — 変換中は書式・ショートカット・特殊 Enter を適用しない
+- **モバイルレイアウト** — 幅 700px 未満で「ファイル / 編集 / プレビュー」の 3 画面 + 下部ナビ。セーフエリアとソフトキーボードの高さに追従
 
 ### プレビュー
 
 - **ライブ更新** — 右または下に表示、ドラッグでリサイズ(プレビュー 200–800px)
 - **ルビ描画** — `{漢字|かんじ}` を `<ruby>` として表示
 - **段落字下げ** — 設定に応じて全角スペースを付与
-- **縦書き(近似)** — 文字を列分割し、右から左へ並べる縦組み近似。nsh 0.9 に `writing-mode` が無いため、約物・禁則・ルビ位置は完全な縦組みではありません
+- **スクロール同期** — エディタのキャレット位置に合わせてプレビューが追従
+- **縦書き(近似)** — 文字を列分割して右から左へ配置。ルビ付きセルと基本禁則(列頭の句読点回避)に対応。nsh 0.9 に `writing-mode` が無いため、約物位置や完全な禁則処理は近似です
 
 ### レイアウト
 
@@ -142,7 +144,7 @@ cargo test --all-targets
 - **エクスポート** — バックアップ / サイト / 原稿 / 投稿サイトの ZIP
 - **UI ヘッドレス** — 書式・設定・管理・出力・モバイル・縦書きを含む全フロー
 
-現在 151 件のテストがあります。テストは `EngineConfig::data_dir` で各テスト専用の一時ディレクトリを指定して実行され、互いのデータに干渉しません。デスクトップ UI のテストは 1200×800、モバイルのテストは 390×844 のビューポートを使います。
+現在 164 件のテストがあります。テストは `EngineConfig::data_dir` で各テスト専用の一時ディレクトリを指定して実行され、互いのデータに干渉しません。デスクトップ UI のテストは 1200×800、モバイルのテストは 390×844 のビューポートを使います。
 
 `tests/` には次のテストがあります。
 
@@ -158,6 +160,9 @@ cargo test --all-targets
 | `tests/export_ui.rs` | 7 形式の書き出しとステータスバー |
 | `tests/preview_features.rs` | ルビ・見出し・縦組みプレビュー |
 | `tests/port_complete.rs` | モバイル 3 画面・縦書き・ダーク・集中モード |
+| `tests/editor_ime.rs` | IME 変換中の書式・ショートカット抑止 |
+| `tests/mobile_insets.rs` | セーフエリア・ソフトキーボードインセット |
+| `tests/preview_motion.rs` | プレビューのスクロール同期・縦書きルビ/禁則 |
 
 コアロジックの単体テストは `src/` 内の `#[cfg(test)]` モジュールにあります。
 
@@ -177,7 +182,7 @@ cargo test --all-targets
 │   ├── fs/                  # 保存・読み込み
 │   ├── markdown/            # パーサ・レンダラ
 │   └── export/              # ZIP エクスポート
-├── tests/                   # コア + ヘッドレス UI テスト (151 件)
+├── tests/                   # コア + ヘッドレス UI テスト (164 件)
 │   ├── editor.rs / editor_tools.rs
 │   ├── flows.rs / smoke.rs / port_complete.rs
 │   ├── state_basics.rs / settings_ui.rs
@@ -211,11 +216,47 @@ my-novel/
 | トリガー | 内容 |
 |---------|------|
 | main への push / Pull Request | `cargo test --all-targets`(GTK 不要) |
-| `v*` タグの push | Linux x86_64 向け `chronicle-<version>-x86_64-linux.tar.gz` をビルドし、GitHub Release に添付 |
+| `v*` タグの push | Linux / macOS / Windows 向けバイナリをビルドし、1 つの GitHub Release に添付 |
 
-Linux リリースビルドでは GTK4 / WebKitGTK 6.0 の開発パッケージを導入し、`cargo build --release --features desktop` を実行します。アーカイブには `chronicle` バイナリ、`Chronicle.png`、`Chronicle.svg`、`README.md` が含まれます。
+| プラットフォーム | 成果物 |
+|---------|------|
+| Linux x86_64 | `chronicle-<version>-x86_64-linux.tar.gz` |
+| macOS aarch64 | `chronicle-<version>-aarch64-macos.tar.gz` |
+| Windows x86_64 | `chronicle-<version>-x86_64-windows.zip` |
 
-macOS / Windows / Android は自動リリースの対象外です。各プラットフォームの環境で nsh CLI の `nsh run` / `nsh package` を使用してください(未検証の CI ジョブは残していません)。
+3 つのビルドジョブ(`release-linux` / `release-macos` / `release-windows`)は artifact をアップロードするだけで Release を作成せず、`publish` ジョブがすべてをダウンロードして 1 つの Release に添付します。アーカイブには各プラットフォームのバイナリ(`chronicle` / `chronicle.exe`)、`Chronicle.png`、`Chronicle.svg`、`README.md` が含まれます。Linux ビルドでは GTK4 / WebKitGTK 6.0 の開発パッケージを導入します。
+
+### ビルド方法
+
+いずれも stable Rust と `--features desktop` を使います。
+
+```bash
+# Linux (GTK4 / WebKitGTK 6.0 の開発パッケージが必要)
+cargo build --release --features desktop
+
+# macOS aarch64 (Xcode Command Line Tools; nsh-platform-macos は AppKit を使用)
+cargo build --release --features desktop
+
+# Windows x86_64 (MSVC ツールチェーン; nsh-platform-windows は Win32/Direct2D を使用)
+cargo build --release --features desktop
+```
+
+### nsh CLI
+
+[nsh](https://nsh.dev) をインストールしている場合は、`nsh.json` に従って実行・パッケージできます。
+
+```bash
+nsh run      # 開発実行
+nsh package  # 配布用パッケージ (ホスト OS 向け)
+```
+
+### Android
+
+Android は署名鍵と NDK が必要なため CI では自動ビルドしません。手元の環境で nsh CLI を使ってください。
+
+```bash
+nsh package --target android
+```
 
 ## ライセンス
 

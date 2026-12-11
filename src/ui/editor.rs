@@ -1,7 +1,7 @@
 //! The text editor for the active document.
 
 use nsh_base::{input, theme};
-use nsh_core::element::{ElementRef, Selection};
+use nsh_core::element::{Composition, ElementRef, Selection};
 use nsh_core::keymap::When;
 use nsh_core::LineHeight;
 use nsh_core::prelude::*;
@@ -36,9 +36,57 @@ fn selection() -> (u32, u32) {
     editing().with_untracked(|editing| (editing.start, editing.end))
 }
 
+/// Where the caret is in the active document, as a fraction `0.0..=1.0`.
+///
+/// This mirrors the old preview scroll sync (`app.rs:508-521`), which used
+/// `selectionStart / value.length`. The caret is the selection's `end`, and
+/// the length is in UTF-16 units like [`Editing`]. An empty document is `0.0`.
+///
+/// It reads the signals reactively (no `_untracked`), so a preview effect can
+/// follow typing and caret movement.
+pub(crate) fn caret_ratio() -> f32 {
+    let end = editing().with(|editing| editing.end);
+    let len = state::active_text().encode_utf16().count();
+    if len == 0 {
+        0.0
+    } else {
+        (end as f32 / len as f32).min(1.0)
+    }
+}
+
+/// Whether an input method is composing in the editor.
+///
+/// While it is, the composition owns the caret and the text it is about to
+/// commit, so the original editor left formatting and its shortcuts alone
+/// (port gap E16, old `editor.rs:97-100, 220-233`).
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Composing(bool);
+
+fn composing() -> Signal<Composing> {
+    global::<Composing>()
+}
+
+/// The IME guard: formatting must leave the document alone while a
+/// composition is in progress. Pure, so the guard is testable without a
+/// platform input method.
+pub(crate) fn should_skip_format(composing: bool) -> bool {
+    composing
+}
+
+/// Whether the editor is composing right now.
+fn is_composing() -> bool {
+    composing().with_untracked(|composing| should_skip_format(composing.0))
+}
+
 /// Applies a formatting action to the active document through the pure
 /// [`apply_format`], then restores the caret the formatter asked for.
 pub(crate) fn apply(kind: FormatKind) {
+    // The formatting bar and `mod+b`/`mod+i` both come here: one guard
+    // covers every route.
+    if is_composing() {
+        return;
+    }
+
     let text = state::active_text();
     let (new_text, (start, end)) = apply_format(&text, selection(), kind);
 
@@ -74,6 +122,9 @@ pub fn editor() -> impl IntoElement {
             ..Default::default()
         },
         move |_stroke: &str| {
+            if is_composing() {
+                return;
+            }
             state::undo();
         },
     );
@@ -84,6 +135,9 @@ pub fn editor() -> impl IntoElement {
             ..Default::default()
         },
         move |_stroke: &str| {
+            if is_composing() {
+                return;
+            }
             state::redo();
         },
     );
@@ -94,11 +148,18 @@ pub fn editor() -> impl IntoElement {
             ..Default::default()
         },
         move |_stroke: &str| {
+            if is_composing() {
+                return;
+            }
             state::redo();
         },
     );
-    // Esc drops the focus, matching the original editor.
+    // Esc drops the focus, matching the original editor. While composing it
+    // cancels the composition instead, and the keymap does not see it.
     on_key("escape", move |_stroke: &str| {
+        if is_composing() {
+            return;
+        }
         if let Some(handle) = editor_target().with_untracked(|target| target.0) {
             handle.blur();
         }
@@ -145,6 +206,12 @@ fn editor_input(handle: ElementRef) -> impl IntoElement {
                                 end: selection.end,
                             });
                         })
+                        // An IME's composition: the text is the input's only
+                        // once committed (reported by `on_change` first), so
+                        // nothing here touches the document's text.
+                        .on_composition_change(move |composition: &Composition| {
+                            composing().set(Composing(composition.composing));
+                        })
                         .on_key_press(move |key: &str| enter_after_quote(key))
                         .flex_1()
                         .min_h(px(0.0))
@@ -160,9 +227,10 @@ fn editor_input(handle: ElementRef) -> impl IntoElement {
         )
 }
 
-/// After `」` the original editor inserts a blank line on Enter.
+/// After `」` the original editor inserts a blank line on Enter. While an
+/// IME composes, Enter commits the composition instead (E16).
 fn enter_after_quote(key: &str) {
-    if key != "Enter" {
+    if key != "Enter" || is_composing() {
         return;
     }
     let text = state::active_text();
@@ -208,4 +276,29 @@ fn empty_hint() -> impl IntoElement {
                 .test_id("editor-empty")
                 .text_color(move || theme().muted_foreground),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formatting_skips_only_while_composing() {
+        assert!(should_skip_format(true));
+        assert!(!should_skip_format(false));
+    }
+
+    #[test]
+    fn composition_phase_sets_the_guard() {
+        // The `Composition` event reports the phase itself; the flag mirrors
+        // it, so an end (`composing: false`, empty text) returns to normal.
+        // (`Composition` is `#[non_exhaustive]`: build it from `default`.)
+        let mut composing = Composition::default();
+        composing.composing = true;
+        composing.text = "にほん".to_owned();
+        assert!(should_skip_format(composing.composing));
+
+        let ended = Composition::default();
+        assert!(!should_skip_format(ended.composing));
+    }
 }

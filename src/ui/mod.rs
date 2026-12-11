@@ -135,11 +135,17 @@ fn sidebar_panel() -> impl IntoElement {
 }
 
 /// The phone layout: one of files, editor or preview, with a bottom nav.
+///
+/// The safe area keeps the pages clear of the notch, the status bar and (in
+/// landscape) the rounded corners; the bottom inset is the nav bar's, so its
+/// background still reaches the surface's edge.
 fn mobile_workspace() -> impl IntoElement {
     view()
         .flex_1()
         .flex_col()
         .min_h(px(0.0))
+        .px_safe_area()
+        .pt_safe_area()
         .child(when(
             move || mobile_page() == MobilePage::Files,
             mobile_files,
@@ -156,14 +162,21 @@ fn mobile_workspace() -> impl IntoElement {
 }
 
 fn mobile_files() -> impl IntoElement {
-    view().flex_1().min_h(px(0.0)).child(sidebar::sidebar())
+    view()
+        .test_id("mobile-files-page")
+        .flex_1()
+        .min_h(px(0.0))
+        .child(sidebar::sidebar())
 }
 
 fn mobile_editor() -> impl IntoElement {
     view()
+        .test_id("mobile-editor-page")
         .flex_1()
         .min_h(px(0.0))
         .flex_col()
+        // Keep the document above the software keyboard while it shows.
+        .pb_keyboard()
         .child(tabs::tabs())
         .child(toolbar::toolbar())
         .child(
@@ -176,6 +189,7 @@ fn mobile_editor() -> impl IntoElement {
 
 fn mobile_preview() -> impl IntoElement {
     view()
+        .test_id("mobile-preview-page")
         .flex_1()
         .min_h(px(0.0))
         .flex_col()
@@ -208,16 +222,24 @@ fn mobile_nav_bar() -> impl IntoElement {
     };
     view()
         .test_id("mobile-nav")
-        .h(px(52.0))
         .flex_shrink_0()
-        .flex_row()
-        .items_center()
+        .flex_col()
+        // The row keeps its height; the inset below it clears the home
+        // indicator while the bar's background still reaches the edge.
+        .pb_safe_area()
         .border_t_1()
         .border_t_color(move || theme().border)
         .bg(move || theme().background)
-        .child(item("mobile-files", "ファイル", MobilePage::Files))
-        .child(item("mobile-editor", "編集", MobilePage::Editor))
-        .child(item("mobile-preview", "プレビュー", MobilePage::Preview))
+        .child(
+            view()
+                .test_id("mobile-nav-row")
+                .h(px(52.0))
+                .flex_row()
+                .items_center()
+                .child(item("mobile-files", "ファイル", MobilePage::Files))
+                .child(item("mobile-editor", "編集", MobilePage::Editor))
+                .child(item("mobile-preview", "プレビュー", MobilePage::Preview)),
+        )
 }
 
 fn sidebar_on_left() -> bool {
